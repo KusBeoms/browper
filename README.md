@@ -24,6 +24,36 @@ npm run build
 
 출력: `{ title, url, snippet, content? }` 객체 배열(JSON)
 
+### `get_current_time`
+
+현재 날짜/시각을 반환합니다.
+
+입력:
+- `timeZone` (string, 선택) — IANA 타임존(예: `Asia/Seoul`). 생략하면 서버의 로컬 타임존.
+
+출력: `{ iso, epochMs, timeZone, formatted }` 객체(JSON)
+
+### `generate_random`
+
+지정한 범위(양 끝 포함) 안에서 암호학적으로 안전한 난수를 하나 이상 생성합니다.
+
+입력:
+- `min` (number, 필수) — 하한(포함)
+- `max` (number, 필수) — 상한(포함), `min` 이상이어야 함
+- `count` (number, 선택, 기본값 1, 최대 100) — 생성할 개수
+
+출력: 1개면 `{ value }`, 여러 개면 `{ values: [...] }` (JSON)
+
+### `sha256_hash`
+
+주어진 텍스트의 SHA-256 해시를 계산합니다.
+
+입력:
+- `text` (string, 필수) — 해시할 텍스트
+- `encoding` (`"hex"` | `"base64"`, 선택, 기본값 `"hex"`)
+
+출력: `{ algorithm, encoding, hash }` (JSON)
+
 ## Claude Desktop / Claude Code에 연결하기
 
 `claude_desktop_config.json` (또는 MCP 설정 파일)에 아래처럼 등록합니다.

@@ -2,6 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { randomInt, createHash } from "node:crypto";
 import { scrapeQuery, closeBrowser } from "./scraper.js";
 
 const server = new McpServer({
@@ -32,7 +33,7 @@ function getFormattedNow(timeZone?: string) {
 
 server.tool(
   "scrape_query",
-  "Search the web for a query (via Bing) and return the scrape timestamp plus scraped results: title, url, snippet, and (by default) extracted full page text for each result.",
+  "Search the web for a query (via DuckDuckGo) and return the scrape timestamp plus scraped results: title, url, snippet, and (by default) extracted full page text for each result.",
   {
     query: z.string().min(1).describe("The search query to look up"),
     maxResults: z
@@ -85,6 +86,53 @@ server.tool(
         content: [{ type: "text", text: `Failed to get current time: ${message}` }],
         isError: true,
       };
+    }
+  }
+);
+
+server.tool(
+  "generate_random",
+  "Generate one or more cryptographically random integers within an inclusive [min, max] range.",
+  {
+    min: z.number().int().describe("Inclusive lower bound."),
+    max: z.number().int().describe("Inclusive upper bound. Must be >= min."),
+    count: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("How many random values to generate (default 1, max 100)."),
+  },
+  async ({ min, max, count }) => {
+    try {
+      if (max < min) throw new Error(`max (${max}) must be >= min (${min})`);
+      const n = count ?? 1;
+      // randomInt's upper bound is exclusive, so +1 makes `max` itself reachable.
+      const values = Array.from({ length: n }, () => randomInt(min, max + 1));
+      const result = n === 1 ? { value: values[0] } : { values };
+      return { content: [{ type: "text", text: JSON.stringify(result) }] };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { content: [{ type: "text", text: `Failed to generate random value: ${message}` }], isError: true };
+    }
+  }
+);
+
+server.tool(
+  "sha256_hash",
+  "Compute the SHA-256 hash of a given text string.",
+  {
+    text: z.string().describe("The text to hash."),
+    encoding: z.enum(["hex", "base64"]).optional().describe('Output encoding (default "hex").'),
+  },
+  async ({ text, encoding }) => {
+    try {
+      const hash = createHash("sha256").update(text, "utf8").digest(encoding ?? "hex");
+      return { content: [{ type: "text", text: JSON.stringify({ algorithm: "sha256", encoding: encoding ?? "hex", hash }) }] };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { content: [{ type: "text", text: `Failed to hash text: ${message}` }], isError: true };
     }
   }
 );
