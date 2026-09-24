@@ -4,6 +4,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { randomInt, createHash } from "node:crypto";
 import { scrapeQuery, closeBrowser } from "./scraper.js";
+import { fetchUrl } from "./fetcher.js";
 
 const server = new McpServer({
   name: "browper",
@@ -62,6 +63,29 @@ server.tool(
         isError: true,
       };
     }
+  }
+);
+
+server.tool(
+  "fetch_url",
+  "Open a specific URL in a headless browser and return its title, final URL (after redirects), HTTP status, and extracted page text. On failure, returns a refined error object with a stable `code` (e.g. DNS_NOT_RESOLVED, TIMEOUT, HTTP_NOT_FOUND, HTTP_FORBIDDEN, SSL_ERROR, BLOCKED_BY_BOT_CHECK), a human-readable `message`, and whether it is `retryable`.",
+  {
+    url: z.string().min(1).describe('The URL to open, e.g. "https://example.com/page". A bare domain like "example.com" is treated as https.'),
+    maxChars: z
+      .number()
+      .int()
+      .min(100)
+      .max(100000)
+      .optional()
+      .describe("Maximum number of characters of page text to return (default 10000)."),
+  },
+  async ({ url, maxChars }) => {
+    const result = await fetchUrl(url, { maxChars });
+    const output = { fetchedAt: getFormattedNow(), ...result };
+    return {
+      content: [{ type: "text", text: JSON.stringify(output, null, 2) }],
+      ...(!result.ok && { isError: true }),
+    };
   }
 );
 

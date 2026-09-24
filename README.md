@@ -24,6 +24,35 @@ npm run build
 
 출력: `{ title, url, snippet, content? }` 객체 배열(JSON)
 
+### `fetch_url`
+
+지정한 링크(URL)에 직접 접속해 페이지 내용을 반환합니다. 검색 결과용 도메인 허용 목록은 적용되지 않습니다.
+
+입력:
+- `url` (string, 필수) — 접속할 주소. `example.com`처럼 프로토콜을 생략하면 https로 처리
+- `maxChars` (number, 선택, 기본값 10000, 최대 100000) — 반환할 본문 텍스트 최대 길이
+
+성공 시: `{ fetchedAt, ok: true, requestedUrl, finalUrl, status, title, content, truncated }`
+
+실패 시: `{ fetchedAt, ok: false, requestedUrl, error: { code, message, retryable, httpStatus?, detail? } }`
+
+| code | 의미 |
+| --- | --- |
+| `INVALID_URL` | URL 형식 오류, 브라우저가 막는 포트 |
+| `UNSUPPORTED_PROTOCOL` | http/https가 아닌 프로토콜 |
+| `DNS_NOT_RESOLVED` | 존재하지 않는 도메인 |
+| `CONNECTION_REFUSED` / `CONNECTION_RESET` | 서버 연결 거부 / 연결 끊김 |
+| `TIMEOUT` | 응답 시간 초과(15초) |
+| `SSL_ERROR` | 인증서 오류 |
+| `NO_INTERNET` | 인터넷 연결 없음 |
+| `TOO_MANY_REDIRECTS` | 리다이렉트 반복 |
+| `ABORTED` | 로딩 중단(파일 다운로드 링크 등) |
+| `BLOCKED_BY_BOT_CHECK` | CAPTCHA/봇 확인 페이지 |
+| `HTTP_BAD_REQUEST` / `HTTP_UNAUTHORIZED` / `HTTP_FORBIDDEN` / `HTTP_NOT_FOUND` / `HTTP_GONE` / `HTTP_RATE_LIMITED` | 400 / 401 / 403 / 404 / 410 / 429 |
+| `HTTP_SERVICE_UNAVAILABLE` / `HTTP_SERVER_ERROR` / `HTTP_CLIENT_ERROR` | 502·503·504 / 그 외 5xx / 그 외 4xx |
+| `BROWSER_ERROR` | 내부 브라우저 실행·통신 실패 |
+| `UNKNOWN` | 분류되지 않은 오류(`detail`에 원본 메시지) |
+
 ### `get_current_time`
 
 현재 날짜/시각을 반환합니다.

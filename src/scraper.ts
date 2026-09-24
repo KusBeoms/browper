@@ -32,7 +32,7 @@ export interface ScrapeOptions {
 
 const DEFAULT_MAX_RESULTS = 5;
 const DEFAULT_CONTENT_MAX_CHARS = 3000;
-const NAV_TIMEOUT_MS = 15000;
+export const NAV_TIMEOUT_MS = 15000;
 
 // Only results whose hostname matches (or is a subdomain of) one of these
 // domains are kept. Add more trusted domains here as needed.
@@ -157,7 +157,7 @@ const BLOCK_INDICATORS = [
   /detected unusual activity/i,
 ];
 
-function looksBlocked(bodyText: string): boolean {
+export function looksBlocked(bodyText: string): boolean {
   return BLOCK_INDICATORS.some((re) => re.test(bodyText));
 }
 
@@ -172,7 +172,7 @@ async function launchBrowser(): Promise<Browser> {
 
 // Returns a live browser, transparently relaunching if the cached instance
 // has crashed or disconnected since the last call.
-async function getBrowser(): Promise<Browser> {
+export async function getBrowser(): Promise<Browser> {
   if (browserPromise) {
     const browser = await browserPromise.catch(() => null);
     if (browser && browser.isConnected()) {
