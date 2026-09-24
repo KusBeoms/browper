@@ -34,7 +34,7 @@ function getFormattedNow(timeZone?: string) {
 
 server.tool(
   "scrape_query",
-  "Search the web for a query (via DuckDuckGo) and return the scrape timestamp plus scraped results: title, url, snippet, and (by default) extracted full page text for each result.",
+  "Search the web for a query (via DuckDuckGo) and return scraped results: title, url, snippet, publishedAt, and (by default) the JS-rendered main page text plus cleaned-up image URLs. Useless pages (error/soft-404, login walls, redirects away from the article, empty shells) are skipped automatically and listed in `skipped`. Use `maxAge` to keep only recent posts. If `status` is not \"OK\" (NO_RESULTS / LOW_RELEVANCE), the response has `action: \"RETRY_WITH_DIFFERENT_QUERY\"` and a `retryHint` - call this tool again with a rephrased query following the suggestions.",
   {
     query: z.string().min(1).describe("The search query to look up"),
     maxResults: z
@@ -47,12 +47,17 @@ server.tool(
     fetchContent: z
       .boolean()
       .optional()
-      .describe("If true (default), visit each result page and include extracted text content. Set to false to skip and only return title/url/snippet."),
+      .describe("If true (default), visit each result page (waiting for JavaScript rendering) and include extracted text, images and publish date; junk pages are filtered out. Set to false to only return title/url/snippet (faster, but no page-level filtering)."),
+    maxAge: z
+      .string()
+      .regex(/^\s*\d+\s*([dwmy]|days?|weeks?|months?|years?|일|주|개월|달|년)\s*$/i, 'Use a number + unit, e.g. "7d", "2w", "3m", "1y"')
+      .optional()
+      .describe('Only return results published within this period: "<n>d" days, "<n>w" weeks, "<n>m" months, "<n>y" years (e.g. "3m" = last 3 months). Omit for no date restriction.'),
   },
-  async ({ query, maxResults, fetchContent }) => {
+  async ({ query, maxResults, fetchContent, maxAge }) => {
     try {
-      const results = await scrapeQuery(query, { maxResults, fetchContent });
-      const output = { scrapedAt: getFormattedNow(), results };
+      const response = await scrapeQuery(query, { maxResults, fetchContent, maxAge });
+      const output = { scrapedAt: getFormattedNow(), query, ...(maxAge && { maxAge }), ...response };
       return {
         content: [{ type: "text", text: JSON.stringify(output, null, 2) }],
       };
@@ -68,7 +73,7 @@ server.tool(
 
 server.tool(
   "fetch_url",
-  "Open a specific URL in a headless browser and return its title, final URL (after redirects), HTTP status, and extracted page text. On failure, returns a refined error object with a stable `code` (e.g. DNS_NOT_RESOLVED, TIMEOUT, HTTP_NOT_FOUND, HTTP_FORBIDDEN, SSL_ERROR, BLOCKED_BY_BOT_CHECK), a human-readable `message`, and whether it is `retryable`.",
+  "Open a specific URL in a headless browser (waiting for JavaScript-rendered content) and return its title, final URL (after redirects), HTTP status, publishedAt, main-content text and content image URLs. On failure - including pages that load but are useless - returns a refined error object with a stable `code` (e.g. DNS_NOT_RESOLVED, TIMEOUT, HTTP_NOT_FOUND, HTTP_FORBIDDEN, SSL_ERROR, BLOCKED_BY_BOT_CHECK, LOGIN_REQUIRED, ERROR_PAGE, REDIRECTED_AWAY, EMPTY_CONTENT), a human-readable `message`, and whether it is `retryable`.",
   {
     url: z.string().min(1).describe('The URL to open, e.g. "https://example.com/page". A bare domain like "example.com" is treated as https.'),
     maxChars: z

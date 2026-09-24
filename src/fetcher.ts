@@ -1,4 +1,5 @@
 import { getBrowser, looksBlocked, NAV_TIMEOUT_MS } from "./scraper.js";
+import { assessPage, extractPage, JUNK_MESSAGES, loadPage, type JunkReason, type PageImage } from "./page.js";
 
 export interface FetchOptions {
   maxChars?: number;
@@ -10,8 +11,12 @@ export interface FetchSuccess {
   finalUrl: string;
   status: number | null;
   title: string;
+  // "YYYY-MM-DD" from page metadata or visible date text; null if not found.
+  publishedAt: string | null;
   content: string;
   truncated: boolean;
+  // Content images (og:image first), junk like icons/logos/tracking pixels removed.
+  images: PageImage[];
 }
 
 export type FetchErrorCode =
@@ -26,6 +31,7 @@ export type FetchErrorCode =
   | "TOO_MANY_REDIRECTS"
   | "ABORTED"
   | "BLOCKED_BY_BOT_CHECK"
+  | JunkReason
   | "HTTP_BAD_REQUEST"
   | "HTTP_UNAUTHORIZED"
   | "HTTP_FORBIDDEN"
@@ -69,6 +75,10 @@ class FetchError extends Error {
     super(message);
   }
 }
+
+// A user-supplied URL may legitimately be a short page, so only near-empty
+// pages count as EMPTY_CONTENT here (search results use a higher bar).
+const MIN_CONTENT_CHARS = 50;
 
 // Chrome network error names (as surfaced in puppeteer's goto() error
 // message, e.g. "net::ERR_NAME_NOT_RESOLVED at https://...") mapped to a
@@ -155,28 +165,33 @@ export async function fetchUrl(rawUrl: string, options: FetchOptions = {}): Prom
     page.setDefaultNavigationTimeout(NAV_TIMEOUT_MS);
 
     try {
-      const response = await page.goto(url.href, { waitUntil: "domcontentloaded" });
-      await page.waitForNetworkIdle({ idleTime: 500, timeout: 5000 }).catch(() => {});
+      const response = await loadPage(page, url.href);
 
       const status = response?.status() ?? null;
       if (status !== null && status >= 400) {
         throw httpStatusError(status, response?.statusText() ?? "");
       }
 
-      const [title, bodyText] = await page.evaluate(() => [document.title ?? "", document.body?.innerText ?? ""]);
-      if (looksBlocked(bodyText)) {
+      const extracted = await extractPage(page);
+      if (looksBlocked(extracted.text)) {
         throw new FetchError("BLOCKED_BY_BOT_CHECK", "사이트가 봇 확인(CAPTCHA) 페이지를 반환했습니다.", true, status ?? undefined);
       }
+      const junk = assessPage(url.href, extracted, { minChars: MIN_CONTENT_CHARS, rejectCrossSite: false });
+      if (junk) {
+        throw new FetchError(junk, JUNK_MESSAGES[junk], false, status ?? undefined, `finalUrl: ${extracted.finalUrl}`);
+      }
 
-      const text = bodyText.replace(/\s+/g, " ").trim();
+      const text = extracted.text;
       return {
         ok: true,
         requestedUrl,
-        finalUrl: page.url(),
+        finalUrl: extracted.finalUrl,
         status,
-        title: title.trim(),
+        title: extracted.title,
+        publishedAt: extracted.publishedAt,
         content: text.slice(0, maxChars),
         truncated: text.length > maxChars,
+        images: extracted.images,
       };
     } finally {
       await page.close().catch(() => {});
